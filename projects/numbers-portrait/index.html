@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>When math meets art — Numbers Portrait</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#030304;color:#f5f0e6;font-family:Georgia,serif;overflow:hidden;height:100vh}
+  #stage{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%}
+  h1{position:fixed;top:6vh;left:0;right:0;text-align:center;font-style:italic;font-weight:400;
+     font-size:clamp(28px,5vw,54px);letter-spacing:.02em;pointer-events:none;z-index:2}
+  .sub{position:fixed;bottom:12vh;left:0;right:0;text-align:center;font-family:Arial,sans-serif;
+       font-size:15px;color:#cfc8b8;pointer-events:none;z-index:2}
+  .bar{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:3;display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  button,label{background:#171512;color:#f5f0e6;border:1px solid #4a4234;border-radius:999px;
+       padding:10px 18px;font-family:Arial,sans-serif;font-size:14px;cursor:pointer}
+  button:hover,label:hover{background:#26211a}
+  input[type=file]{display:none}
+</style>
+</head>
+<body>
+<h1>When math meets art</h1>
+<div id="stage"><canvas id="c"></canvas></div>
+<div class="sub" id="hint">Upload a photo and watch it become numbers.</div>
+<div class="bar">
+  <label>📷 Upload a photo<input type="file" id="upload" accept="image/*"></label>
+  <button id="scatter">✦ Scatter / Assemble</button>
+  <button id="save">⬇ PNG save</button>
+</div>
+
+<script>
+// ============================================================
+//  NUMBERS PORTRAIT — a face drawn only with digits
+//  1) Sample the photo on a small grid (one cell = one pixel sample)
+//  2) The brighter the cell, the brighter the digit (0-9) placed there
+//  3) Each digit is a particle that flies in and forms the face
+//  4) Move the mouse / finger and the digits scatter, then return
+// ============================================================
+
+// No photo is bundled with this project. Use the "Upload a photo"
+// button, or set PHOTO_SRC above to a local image path.
+const PHOTO_SRC = ""; // optional: path to a default photo, e.g. "face.jpg"
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, particles = [], mouse = {x:-9999, y:-9999}, scattered = false;
+
+function resize(){
+  W = canvas.width  = innerWidth  * devicePixelRatio;
+  H = canvas.height = innerHeight * devicePixelRatio;
+}
+addEventListener('resize', () => { resize(); if (img.complete) build(); });
+resize();
+
+// Shape mask that cuts away the background around the face.
+// Works for any photo where the face is roughly centred.
+const MASK = [[.19,.17],[.30,.09],[.55,.08],[.72,.12],[.80,.22],[.79,.36],[.83,.42],
+              [.74,.58],[.90,.70],[1,.78],[1,1],[0,1],[0,.80],[.12,.70],[.23,.60],[.15,.42],[.17,.26]];
+function insideMask(x, y){ // point-in-polygon test
+  let inside = false;
+  for (let i=0, j=MASK.length-1; i<MASK.length; j=i++){
+    const [xi,yi]=MASK[i], [xj,yj]=MASK[j];
+    if ((yi>y) !== (yj>y) && x < (xj-xi)*(y-yi)/(yj-yi)+xi) inside = !inside;
+  }
+  return inside;
+}
+
+const img = new Image();
+img.onload = build;
+if (PHOTO_SRC) img.src = PHOTO_SRC;
+
+function build(){
+  // --- Step 1: sample the photo on a grid ---
+  const COLS = 150;                                   // digits per row
+  const rows = Math.round(COLS * img.height / img.width);
+  const off = document.createElement('canvas');
+  off.width = COLS; off.height = rows;
+  const octx = off.getContext('2d');
+  octx.drawImage(img, 0, 0, COLS, rows);
+  const px = octx.getImageData(0, 0, COLS, rows).data;
+
+  // --- Step 2: where the portrait sits on screen ---
+  const pw = Math.min(W*0.92, H*0.62);
+  const ph = pw * rows / COLS;
+  const x0 = (W-pw)/2, y0 = H*0.24;
+  const cell = pw / COLS;
+
+  particles = [];
+  for (let j=0; j<rows; j++){
+    for (let i=0; i<COLS; i++){
+      const k = (j*COLS+i)*4;
+      const r=px[k], g=px[k+1], b=px[k+2];
+      let lum = (0.299*r + 0.587*g + 0.114*b) / 255;   // brightness 0..1
+      if (g > r+18 && g > b+18) lum *= 0.10;           // dim green background
+      if (r > 140 && g < 85)    lum *= 0.35;           // dim red flowers
+      if (!insideMask(i/COLS, j/rows)) continue;       // outside the face: skip
+      if (lum < 0.06) continue;                        // too dark: no digit
+
+      // --- Step 3: every bright cell becomes a digit particle ---
+      particles.push({
+        tx: x0 + i*cell, ty: y0 + j*cell,              // target position in the face
+        x: Math.random()*W, y: Math.random()*H,        // start (random)
+        vx:0, vy:0,
+        digit: String(Math.floor(Math.random()*10)),
+        size: cell * (1.1 + lum*0.9),
+        // warm ivory colour, scaled by brightness
+        color: `rgba(${235*lum+40},${205*lum+32},${165*lum+24},${0.25+lum*0.75})`,
+        delay: (i/COLS)*0.5 + (j/rows)*0.5              // diagonal reveal
+      });
+    }
+  }
+}
+
+// --- Step 4: animation loop — particles fly to their targets ---
+let start = performance.now();
+function frame(now){
+  const t = (now - start) / 1000;
+  ctx.fillStyle = '#030304';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+  for (const p of particles){
+    if (t < p.delay) continue;
+    const gx = scattered ? p.tx + Math.sin(p.ty*0.02+t)*W*0.25 : p.tx;
+    const gy = scattered ? p.ty + Math.cos(p.tx*0.02+t)*H*0.18 : p.ty;
+
+    // spring physics: pull toward target + friction
+    p.vx += (gx - p.x) * 0.012;
+    p.vy += (gy - p.y) * 0.012;
+
+    // mouse repel: digits move away when the cursor is near
+    const dx = p.x - mouse.x, dy = p.y - mouse.y;
+    const d2 = dx*dx + dy*dy, R = 110*devicePixelRatio;
+    if (d2 < R*R){
+      const d = Math.sqrt(d2) || 1;
+      p.vx += dx/d * 2.2; p.vy += dy/d * 2.2;
+    }
+
+    p.vx *= 0.86; p.vy *= 0.86;
+    p.x += p.vx;  p.y += p.vy;
+
+    if (Math.random() < 0.004) p.digit = String(Math.floor(Math.random()*10)); // digit flicker
+    ctx.font = `${p.size}px "Courier New", monospace`;
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.digit, p.x, p.y);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// mouse + touch
+addEventListener('pointermove', e => { mouse.x = e.clientX*devicePixelRatio; mouse.y = e.clientY*devicePixelRatio; });
+addEventListener('pointerleave', () => { mouse.x = mouse.y = -9999; });
+
+// buttons
+document.getElementById('scatter').onclick = () => scattered = !scattered;
+document.getElementById('save').onclick = () => {
+  const a = document.createElement('a');
+  a.download = 'numbers-portrait.png';
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+};
+document.getElementById('upload').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  document.getElementById('hint').textContent = 'Not pixels. Not paint. Just numbers.';
+  img.src = URL.createObjectURL(f);   // new photo -> rebuild
+  start = performance.now();
+};
+</script>
+</body>
+</html>
