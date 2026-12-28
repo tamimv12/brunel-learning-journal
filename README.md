@@ -3,7 +3,7 @@
 Daily learning notes and small projects for MSc Global Business at Kangwon National University (KNU), South Korea — pre-course foundations and course journey.
 
 **Author:** Md Eahasan Asif Tamim  
-**Background:** Business & Economic Analyst at Perfect Engineering, Bangladesh (since June 2024) | BSS & MSS in Economics, University of Dhaka  
+**Background:** BSS in Economics, University of Dhaka  
 **MSc:** Global Business, Department of Global Convergence, Kangwon National University (Spring 2027)
 
 ## How this journal works
@@ -15,6 +15,7 @@ Daily learning notes and small projects for MSc Global Business at Kangwon Natio
 
 ## Structure
 
+- `PLAN.md` — pre-KNU foundation plan
 - `week-01-excel-for-bi/` — Week 1: Excel foundations
 - `week-02-excel-for-bi/` — Week 2: Excel foundations
 - `week-03-sql-basics/` — Week 3: SQL basics
